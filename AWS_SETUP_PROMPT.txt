@@ -1,0 +1,289 @@
+AWS HABITFLOW - SETUP CONTEXT PROMPT
+=====================================
+
+Gunakan prompt di bawah ini saat meminta bantuan AI (Claude, ChatGPT, dll) untuk
+setup AWS service satu per satu. Copy bagian yang relevan sesuai service yang ingin dikerjakan.
+
+===============================================================
+KONTEKS UMUM PROYEK
+===============================================================
+
+Aku sedang membangun website Habit Tracker bernama "HabitFlow" menggunakan:
+- Frontend: React (Vite) → dihosting di S3 + CloudFront
+- Backend: AWS Lambda (Node.js 20.x, ESM modules)
+- Database: DynamoDB (3 tables)
+- Auth: Amazon Cognito (email + password)
+- API: API Gateway (REST API) dengan Cognito Authorizer
+- File upload: S3 Presigned URL
+- Region: us-east-1
+
+STRUKTUR FOLDER:
+- backend/functions/habits/    → 5 Lambda functions
+- backend/functions/tasks/     → 4 Lambda functions
+- backend/functions/upload/    → 1 Lambda function
+- backend/shared/              → DynamoDB client, response helper, auth helper
+
+SEMUA LAMBDA FUNCTION menggunakan ES Modules (import/export), bukan CommonJS.
+
+===============================================================
+PROMPT 1 — SETUP DYNAMODB TABLES
+===============================================================
+
+Tolong bantu aku membuat 3 DynamoDB tables di AWS Console dengan konfigurasi berikut:
+
+TABLE 1: HabitTracker-Habits
+- Partition Key: userId (String)
+- Sort Key: habitId (String)
+- Billing: On-demand (PAY_PER_REQUEST)
+- Region: us-east-1
+
+TABLE 2: HabitTracker-CheckIns
+- Partition Key: userId (String)
+- Sort Key: checkInId (String) — format: "{habitId}#{YYYY-MM-DD}"
+- Billing: On-demand
+- Region: us-east-1
+
+TABLE 3: HabitTracker-Tasks
+- Partition Key: userId (String)
+- Sort Key: taskId (String)
+- Billing: On-demand
+- Region: us-east-1
+
+Tolong berikan langkah-langkah detailnya step by step di AWS Console.
+
+===============================================================
+PROMPT 2 — SETUP COGNITO USER POOL
+===============================================================
+
+Tolong bantu aku setup Amazon Cognito untuk autentikasi di HabitFlow:
+
+Yang dibutuhkan:
+1. Buat User Pool bernama "HabitTracker-UserPool" dengan:
+   - Sign-in menggunakan email
+   - Password minimal 8 karakter
+   - Email verification otomatis
+   
+2. Buat App Client bernama "HabitTracker-WebApp":
+   - Public client (TANPA client secret)
+   - Auth flows: ALLOW_USER_SRP_AUTH + ALLOW_REFRESH_TOKEN_AUTH
+
+3. Setelah selesai, aku butuh:
+   - User Pool ID (format: us-east-1_XXXXXXXXX)
+   - App Client ID (format: panjang random string)
+   
+   Untuk diisi di file frontend/.env:
+   VITE_COGNITO_USER_POOL_ID=...
+   VITE_COGNITO_CLIENT_ID=...
+
+Tolong berikan langkah-langkah step by step di AWS Console.
+
+===============================================================
+PROMPT 3 — SETUP S3 BUCKET UNTUK UPLOAD FILE
+===============================================================
+
+Tolong bantu aku setup S3 bucket untuk menyimpan upload foto dari user HabitFlow:
+
+Konfigurasi bucket yang dibutuhkan:
+- Nama bucket: habit-tracker-uploads
+- Region: us-east-1
+- Block Public Access: ON (file diakses via presigned URL, bukan public)
+- CORS Policy yang harus diaktifkan:
+
+[
+  {
+    "AllowedHeaders": ["*"],
+    "AllowedMethods": ["GET", "PUT", "POST", "DELETE"],
+    "AllowedOrigins": ["*"],
+    "ExposeHeaders": ["ETag"],
+    "MaxAgeSeconds": 3000
+  }
+]
+
+Lambda function "getUploadUrl" akan generate presigned URL dengan expiry 5 menit.
+File disimpan dengan path format: {userId}/{context}/{uuid}.{ext}
+
+Tolong berikan langkah-langkah step by step termasuk cara set CORS di S3.
+
+===============================================================
+PROMPT 4 — SETUP LAMBDA FUNCTIONS
+===============================================================
+
+Tolong bantu aku deploy 10 Lambda functions untuk HabitFlow ke AWS Lambda.
+
+Konfigurasi UMUM untuk semua Lambda:
+- Runtime: Node.js 20.x
+- Architecture: x86_64
+- Handler: index.handler (setelah rename file)
+- Timeout: 15 seconds
+- Memory: 256 MB
+- Region: us-east-1
+
+ENVIRONMENT VARIABLES yang dibutuhkan semua Lambda:
+- AWS_REGION: us-east-1
+- (otomatis tersedia dari Lambda runtime)
+
+Lambda "getUploadUrl" butuh tambahan:
+- S3_BUCKET_NAME: habit-tracker-uploads
+
+IAM ROLE yang dibutuhkan (buat 1 role untuk semua Lambda):
+- Nama role: HabitTracker-LambdaRole
+- Policy 1: AWSLambdaBasicExecutionRole (built-in)
+- Policy 2: Custom inline policy untuk DynamoDB:
+  {
+    "Effect": "Allow",
+    "Action": [
+      "dynamodb:GetItem",
+      "dynamodb:PutItem",
+      "dynamodb:UpdateItem",
+      "dynamodb:DeleteItem",
+      "dynamodb:Query",
+      "dynamodb:Scan"
+    ],
+    "Resource": [
+      "arn:aws:dynamodb:us-east-1:*:table/HabitTracker-*"
+    ]
+  }
+- Policy 3: Custom inline policy untuk S3 (khusus getUploadUrl Lambda):
+  {
+    "Effect": "Allow",
+    "Action": ["s3:PutObject", "s3:GetObject"],
+    "Resource": "arn:aws:s3:::habit-tracker-uploads/*"
+  }
+
+DAFTAR 10 LAMBDA FUNCTIONS:
+1. habit-tracker-getHabits      → file: backend/functions/habits/getHabits.js
+2. habit-tracker-createHabit    → file: backend/functions/habits/createHabit.js
+3. habit-tracker-deleteHabit    → file: backend/functions/habits/deleteHabit.js
+4. habit-tracker-checkInHabit   → file: backend/functions/habits/checkInHabit.js
+5. habit-tracker-getHabitHistory → file: backend/functions/habits/getHabitHistory.js
+6. habit-tracker-getTasks       → file: backend/functions/tasks/getTasks.js
+7. habit-tracker-createTask     → file: backend/functions/tasks/createTask.js
+8. habit-tracker-updateTask     → file: backend/functions/tasks/updateTask.js
+9. habit-tracker-deleteTask     → file: backend/functions/tasks/deleteTask.js
+10. habit-tracker-getUploadUrl  → file: backend/functions/upload/getUploadUrl.js
+
+Cara upload kode ke Lambda:
+- Setiap function: zip file .js + folder shared/ + node_modules/
+- Upload via AWS Console → Code → Upload from .zip file
+- ATAU gunakan AWS CLI:
+  aws lambda update-function-code --function-name habit-tracker-getHabits --zip-file fileb://habits.zip
+
+PENTING: Semua file menggunakan ES Modules. Pastikan di package.json ada "type": "module"
+
+Tolong berikan langkah-langkah step by step untuk membuat dan deploy Lambda pertama sebagai contoh.
+
+===============================================================
+PROMPT 5 — SETUP API GATEWAY
+===============================================================
+
+Tolong bantu aku setup REST API di API Gateway untuk HabitFlow.
+
+Spesifikasi API:
+- Type: REST API (bukan HTTP API)
+- Name: HabitTracker-API
+- Stage: prod
+- Region: us-east-1
+
+ENDPOINTS yang harus dibuat (total 11 endpoints):
+
+HABITS:
+- GET    /habits                         → Lambda: habit-tracker-getHabits
+- POST   /habits                         → Lambda: habit-tracker-createHabit
+- DELETE /habits/{habitId}               → Lambda: habit-tracker-deleteHabit
+- POST   /habits/{habitId}/checkin       → Lambda: habit-tracker-checkInHabit
+- GET    /habits/{habitId}/history       → Lambda: habit-tracker-getHabitHistory
+
+TASKS:
+- GET    /tasks                          → Lambda: habit-tracker-getTasks
+- POST   /tasks                          → Lambda: habit-tracker-createTask
+- PUT    /tasks/{taskId}                 → Lambda: habit-tracker-updateTask
+- DELETE /tasks/{taskId}                 → Lambda: habit-tracker-deleteTask
+
+UPLOAD:
+- POST   /upload/presigned-url           → Lambda: habit-tracker-getUploadUrl
+
+Konfigurasi tambahan:
+1. CORS: Enable untuk semua resources (AllowOrigin: *, Headers: Content-Type,Authorization)
+2. Authorizer: Cognito User Pool Authorizer
+   - Name: CognitoAuthorizer
+   - Type: COGNITO_USER_POOLS
+   - User Pool: HabitTracker-UserPool
+   - Token Source: Authorization
+3. Pasang CognitoAuthorizer ke SEMUA method kecuali OPTIONS
+4. Integration type: Lambda Proxy (Lambda Proxy Integration = YES)
+
+Setelah deploy, aku butuh Invoke URL untuk diisi di:
+VITE_API_BASE_URL=https://XXXX.execute-api.us-east-1.amazonaws.com/prod
+
+Tolong berikan langkah-langkah step by step dengan detail.
+
+===============================================================
+PROMPT 6 — DEPLOY FRONTEND KE S3
+===============================================================
+
+Tolong bantu aku deploy React frontend (built dengan Vite) ke S3 sebagai static website.
+
+Langkah yang dibutuhkan:
+1. Build frontend: npm run build (output di folder dist/)
+2. Buat S3 bucket untuk hosting:
+   - Nama: habitflow-web (atau nama unik)
+   - Region: us-east-1
+   - Block Public Access: MATIKAN (agar bisa jadi static website)
+3. Enable Static Website Hosting di bucket
+4. Set Bucket Policy untuk public read:
+   {
+     "Version": "2012-10-17",
+     "Statement": [{
+       "Effect": "Allow",
+       "Principal": "*",
+       "Action": "s3:GetObject",
+       "Resource": "arn:aws:s3:::habitflow-web/*"
+     }]
+   }
+5. Upload semua file dari folder dist/ ke bucket
+6. Set index document: index.html
+7. Set error document: index.html (untuk React Router SPA)
+
+CATATAN PENTING untuk React Router:
+- Karena ini SPA, semua route (/, /habits, /tasks) harus serve index.html
+- Di S3 Static Website: set Error Document = index.html
+- ATAU gunakan CloudFront dengan custom error response (lebih disarankan untuk production)
+
+Optional tapi disarankan: Setup CloudFront distribution di depan S3 untuk:
+- HTTPS
+- Custom domain
+- Better performance (CDN)
+
+Setelah selesai, aku butuh URL website (dari S3 atau CloudFront) untuk testing.
+
+===============================================================
+PROMPT 7 — TROUBLESHOOTING COMMON ISSUES
+===============================================================
+
+Jika ada error, gunakan prompt ini:
+
+"Saya mendapat error berikut saat [action] di HabitFlow AWS setup:
+[paste error message]
+
+Konteks:
+- Service yang bermasalah: [DynamoDB/Lambda/API Gateway/Cognito/S3]
+- Region: us-east-1
+- Lambda runtime: Node.js 20.x dengan ES Modules
+- Semua Lambda menggunakan shared/ folder untuk DynamoDB client dan helper
+
+Tolong bantu diagnosa dan solusinya."
+
+===============================================================
+CHECKLIST SETUP BERURUTAN
+===============================================================
+
+[ ] 1. Buat 3 DynamoDB tables (Prompt 1)
+[ ] 2. Setup Cognito User Pool + App Client (Prompt 2)
+[ ] 3. Setup S3 bucket untuk upload (Prompt 3)
+[ ] 4. Buat IAM Role untuk Lambda
+[ ] 5. Deploy 10 Lambda functions (Prompt 4)
+[ ] 6. Setup API Gateway + Authorizer (Prompt 5)
+[ ] 7. Isi nilai di frontend/.env
+[ ] 8. npm run build di folder frontend/
+[ ] 9. Deploy ke S3 (Prompt 6)
+[ ] 10. Test end-to-end: register → login → tambah habit → check-in
