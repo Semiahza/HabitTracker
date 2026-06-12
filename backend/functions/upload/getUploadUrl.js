@@ -11,7 +11,7 @@ import { getUserId, parseBody } from "../../shared/auth.js";
 const s3Client = new S3Client({ region: process.env.AWS_REGION || "us-east-1" });
 
 // Set di Lambda Environment Variables
-const BUCKET_NAME = process.env.S3_BUCKET_NAME || "habit-tracker-uploads";
+const BUCKET_NAME = process.env.S3_BUCKET_NAME || "habit-tracker-upload";
 const URL_EXPIRY_SECONDS = 300; // 5 menit
 
 // File types yang diizinkan
