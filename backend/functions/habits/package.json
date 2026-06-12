@@ -1,0 +1,26 @@
+{
+  "name": "habit-tracker-backend",
+  "version": "1.0.0",
+  "description": "Lambda functions for Habit Tracker",
+  "main": "index.js",
+  "scripts": {
+    "test": "jest",
+    "zip-habits": "cd functions/habits && zip -r ../../dist/habits.zip .",
+    "zip-tasks": "cd functions/tasks && zip -r ../../dist/tasks.zip .",
+    "zip-upload": "cd functions/upload && zip -r ../../dist/upload.zip ."
+  },
+  "dependencies": {
+    "@aws-sdk/client-dynamodb": "^3.600.0",
+    "@aws-sdk/lib-dynamodb": "^3.600.0",
+    "@aws-sdk/client-s3": "^3.600.0",
+    "@aws-sdk/s3-request-presigner": "^3.600.0",
+    "aws-jwt-verify": "^4.0.0",
+    "uuid": "^9.0.0"
+  },
+  "devDependencies": {
+    "jest": "^29.0.0"
+  },
+  "engines": {
+    "node": ">=20.x"
+  }
+}
